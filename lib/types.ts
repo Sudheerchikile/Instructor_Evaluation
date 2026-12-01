@@ -32,6 +32,9 @@ export interface LevelConversion {
   toLevel: string;    // e.g. "Level 1"
   estimated: boolean; // the level change was rebuilt from interaction history (made before tracking existed)
   incomplete: boolean; // promoted before every required topic of the old level was cleared in the logs
+  // When incomplete: the required topics (or, for topics with subtopics, the subtopics) of the old level that have
+  // no Cleared interaction at that level yet, in curriculum order. Empty otherwise.
+  missingTopics: Array<{ topic: string; subtopic: string | null }>;
 }
 
 export interface InteractionLog {

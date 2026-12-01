@@ -23,6 +23,16 @@ function formatDay(isoDate: string): string {
   return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+// Uncleared topics, with their uncleared subtopics grouped: "Maths (LCM & GCD, Prime Numbers)", "Loops".
+function groupMissing(missing: LevelConversion['missingTopics'] | undefined): string[] {
+  const byTopic = new Map<string, string[]>();
+  for (const { topic, subtopic } of missing ?? []) {
+    if (!byTopic.has(topic)) byTopic.set(topic, []);
+    if (subtopic) byTopic.get(topic)!.push(subtopic);
+  }
+  return Array.from(byTopic, ([topic, subs]) => (subs.length ? `${topic} (${subs.join(', ')})` : topic));
+}
+
 // Students who moved up a level today, on a chosen date, or within a date range.
 // Dates and counting rules come from the server (getLevelConversions; lib/levelCompletion.ts).
 export function LevelConversions({ students, currentInstructorId }: LevelConversionsProps) {
@@ -213,6 +223,7 @@ export function LevelConversions({ students, currentInstructorId }: LevelConvers
                         <th className="py-1 pr-3 font-medium">Student</th>
                         <th className="py-1 px-3 font-medium">Assigned instructor</th>
                         <th className="py-1 px-3 font-medium">Level change</th>
+                        <th className="py-1 px-3 font-medium">Topics not cleared</th>
                         <th className="py-1 pl-3 text-right font-medium">Last interaction before it</th>
                       </tr>
                     </thead>
@@ -222,6 +233,9 @@ export function LevelConversions({ students, currentInstructorId }: LevelConvers
                           <td className="py-1 pr-3 text-zinc-900 dark:text-zinc-100">{c.student.name}</td>
                           <td className="py-1 px-3">{c.student.instructorFullName ?? c.student.instructor}</td>
                           <td className="py-1 px-3 whitespace-nowrap">{c.fromLevel} → {c.toLevel}</td>
+                          <td className="py-1 px-3 align-top">
+                            {groupMissing(c.missingTopics).map((label) => <div key={label}>{label}</div>)}
+                          </td>
                           <td className="py-1 pl-3 text-right font-mono">{formatDay(c.date)}</td>
                         </tr>
                       ))}

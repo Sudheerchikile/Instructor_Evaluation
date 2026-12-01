@@ -186,11 +186,13 @@ export async function getLevelConversions(): Promise<LevelConversion[]> {
   const { rows } = await getPool().query<LevelConversion>(
     `WITH required AS (
        -- one row per required topic, or per subtopic for a topic that has subtopics (sub is NULL otherwise)
-       SELECT e.key::int AS lvl, ${topicKeySql("x->>'topic'")} AS topic, ${topicKeySql('s.sub')} AS sub,
-              COALESCE((x->>'oldClearedCoversAll')::boolean, false) AS old_covers_all
+       -- topic_label / sub_label / *_ord keep the curriculum's names and order for listing what is still missing
+       SELECT e.key::int AS lvl, ${topicKeySql("x.val->>'topic'")} AS topic, ${topicKeySql('s.sub')} AS sub,
+              COALESCE((x.val->>'oldClearedCoversAll')::boolean, false) AS old_covers_all,
+              x.val->>'topic' AS topic_label, s.sub AS sub_label, x.t_ord, s.s_ord
        FROM jsonb_each($1::jsonb) AS e
-       CROSS JOIN LATERAL jsonb_array_elements(e.value) AS x
-       LEFT JOIN LATERAL jsonb_array_elements_text(x->'subtopics') AS s(sub) ON true
+       CROSS JOIN LATERAL jsonb_array_elements(e.value) WITH ORDINALITY AS x(val, t_ord)
+       LEFT JOIN LATERAL jsonb_array_elements_text(x.val->'subtopics') WITH ORDINALITY AS s(sub, s_ord) ON true
      ), first_cleared_sub AS (
        SELECT it.student_id, COALESCE(it.level, 0) AS lvl, ${topicKeySql('t')} AS topic, ${topicKeySql('st')} AS sub,
               min(it.date) AS cleared_on
@@ -222,7 +224,9 @@ export async function getLevelConversions(): Promise<LevelConversion[]> {
      ), strict AS (
        SELECT l.student_id, l.boundary,
               CASE WHEN bool_and(COALESCE(fc.cleared_on, LEAST(fs.cleared_on, fo.cleared_without_subtopics_on)) IS NOT NULL)
-                   THEN max(COALESCE(fc.cleared_on, LEAST(fs.cleared_on, fo.cleared_without_subtopics_on))) END AS completed_on
+                   THEN max(COALESCE(fc.cleared_on, LEAST(fs.cleared_on, fo.cleared_without_subtopics_on))) END AS completed_on,
+              json_agg(json_build_object('topic', r.topic_label, 'subtopic', r.sub_label) ORDER BY r.t_ord, r.s_ord)
+                FILTER (WHERE COALESCE(fc.cleared_on, LEAST(fs.cleared_on, fo.cleared_without_subtopics_on)) IS NULL) AS missing
        FROM latest l
        JOIN required r ON r.lvl = l.boundary
        LEFT JOIN first_cleared fc ON r.sub IS NULL AND fc.student_id = l.student_id AND fc.lvl = r.lvl AND fc.topic = r.topic
@@ -235,12 +239,14 @@ export async function getLevelConversions(): Promise<LevelConversion[]> {
      ), dated AS (
        SELECT l.*,
               CASE WHEN l.first_crossed_at < $2::timestamptz THEN l.fallback_on ELSE st.completed_on END AS on_date,
-              l.first_crossed_at >= $2::timestamptz AND st.completed_on IS NULL AS incomplete
+              l.first_crossed_at >= $2::timestamptz AND st.completed_on IS NULL AS incomplete,
+              st.missing
        FROM latest l LEFT JOIN strict st USING (student_id, boundary)
      )
      SELECT to_char(COALESCE(d.on_date, d.fallback_on), 'YYYY-MM-DD') AS "date", d.student_id AS "studentId",
             'Level ' || d.boundary AS "fromLevel", 'Level ' || (d.boundary + 1) AS "toLevel",
-            d.source = 'backfill' AS estimated, d.incomplete
+            d.source = 'backfill' AS estimated, d.incomplete,
+            CASE WHEN d.incomplete THEN COALESCE(d.missing, '[]'::json) ELSE '[]'::json END AS "missingTopics"
      FROM dated d
      JOIN students s ON s.id = d.student_id
      WHERE s.level > d.boundary
