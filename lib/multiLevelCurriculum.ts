@@ -32,12 +32,14 @@ export const ALL_TOPICS = Array.from(new Set(Object.values(LEVEL_TOPIC_MAP).flat
 
 // Subtopics, in teaching order, keyed by "Level N|Topic". Each subtopic has its own run of steps, so changing the
 // subtopic restarts the step. Topics not listed have no subtopics yet (the dropdown shows "—").
+// Names must not contain a comma: interactions store topics and subtopics comma-joined, so "A (1D, 2D)" would be
+// read back as two subtopics and rejected when saving.
 const SUBTOPIC_MAP: Record<string, string[]> = {
   'Level 1|Maths': ['Digit Manipulation', 'LCM & GCD', 'Prime Numbers', 'Fast Exponentiation'],
   'Level 1|STL': ['Set / Unordered Set', 'Map / Unordered Map', 'Stack', 'Queue'],
   'Level 1|Arrays': ['Array Traversal', 'Prefix & Suffix sum', "Kadane's Algo", 'Array Adhoc', 'Array + Map / Set'],
   // String has no subtopics (user, 2026-10-27).
-  'Level 2|Binary Search': ['Binary Search (1D, 2D)', 'Binary Search on Answers'],
+  'Level 2|Binary Search': ['Binary Search (1D & 2D)', 'Binary Search on Answers'], // was "(1D, 2D)" until 2026-12-04
   'Level 3|Two pointers / Sliding window': ['Fixed and Variable Size', 'Same Side and Opposite Ends'],
   'Level 5|Linked list': ['Singly Linked List', 'Doubly Linked List'],
 };
